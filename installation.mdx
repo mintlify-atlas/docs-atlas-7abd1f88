@@ -1,0 +1,41 @@
+---
+title: Installation
+description: Add the EntityModelBinder NuGet package to your ASP.NET Core project.
+---
+
+## Install the package
+
+Choose your preferred method to add `EntityModelBinder` to your project:
+
+<CodeGroup>
+
+```bash dotnet CLI
+dotnet add package EntityModelBinder
+```
+
+```bash Package Manager Console
+Install-Package EntityModelBinder
+```
+
+```xml PackageReference
+<PackageReference Include="EntityModelBinder" Version="*" />
+```
+
+</CodeGroup>
+
+## Requirements
+
+| Dependency | Minimum version |
+|---|---|
+| .NET / ASP.NET Core | 8.0 |
+| Entity Framework Core | 8.0 |
+
+<Note>
+EntityModelBinder targets **net8.0**, **net9.0**, and **net10.0**. The correct assembly is selected automatically based on your project's target framework — no extra configuration needed.
+</Note>
+
+## Next step
+
+<Card title="Quickstart" icon="rocket" href="/quickstart">
+  Go from zero to working entity binding in 3 steps
+</Card>

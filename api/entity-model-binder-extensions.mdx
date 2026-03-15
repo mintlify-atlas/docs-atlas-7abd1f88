@@ -1,0 +1,63 @@
+---
+title: 'EntityModelBinderExtensions'
+description: 'Extension method to register EntityModelBinder in the ASP.NET Core DI container'
+---
+
+## Method signature
+
+```csharp
+public static IServiceCollection AddEntityModelBinder<TDatabaseContext>(
+    this IServiceCollection services,
+    Action<EntityModelBinderOptions>? configure = null)
+    where TDatabaseContext : DbContext
+```
+
+Registers all components required for EntityModelBinder in the ASP.NET Core DI container and MVC pipeline.
+
+## Parameters
+
+<ParamField path="TDatabaseContext" type="generic type parameter" required>
+  Your application's `DbContext` subclass. This type is registered as a scoped `DbContext` alias so the binder can resolve it without knowing the concrete type at compile time.
+</ParamField>
+
+<ParamField path="services" type="IServiceCollection" required>
+  The service collection to register into, typically obtained from `WebApplication.CreateBuilder(args).Services`.
+</ParamField>
+
+<ParamField path="configure" type="Action<EntityModelBinderOptions>">
+  An optional callback to configure `EntityModelBinderOptions`. When omitted, all options use their default values.
+</ParamField>
+
+## What it registers
+
+Calling `AddEntityModelBinder<TDatabaseContext>()` performs the following registrations:
+
+1. **Scoped `DbContext` alias** — `services.AddScoped<DbContext, TDatabaseContext>()` so the binder can resolve your context as the base `DbContext` type.
+2. **Scoped `EntityModelBinderOptions`** — the resolved (and optionally configured) options instance.
+3. **`EntityModelBinderProvider`** — inserted at index 0 in `MvcOptions.ModelBinderProviders`.
+4. **`AddControllers()`** — called internally to ensure the MVC pipeline is configured. This is safe to call multiple times because `AddControllers` is idempotent in ASP.NET Core.
+
+<Note>
+  Because `AddControllers()` is called internally, you should not call it again separately in `Program.cs`. If you need to configure MVC options beyond what `EntityModelBinderOptions.ControllerConfiguration` provides, pass your configuration through that property.
+</Note>
+
+## Usage
+
+<CodeGroup>
+
+```csharp Without options
+// Program.cs
+builder.Services.AddEntityModelBinder<AppDbContext>();
+```
+
+```csharp With options
+// Program.cs
+builder.Services.AddEntityModelBinder<AppDbContext>(options =>
+{
+    options.DefaultPrimaryKeyColumnName = "Slug";
+    options.DefaultPrimaryKeyType = EntityKeyType.String;
+    options.SuppressModelStateInvalidFilter = true;
+});
+```
+
+</CodeGroup>

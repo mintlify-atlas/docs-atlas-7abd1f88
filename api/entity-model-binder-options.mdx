@@ -1,0 +1,61 @@
+---
+title: 'EntityModelBinderOptions'
+description: 'Configuration options for EntityModelBinder behavior'
+---
+
+## Class signature
+
+```csharp
+public class EntityModelBinderOptions
+{
+    public bool EnableSwaggerSchemaIds { get; set; } = false;
+    public bool SuppressModelStateInvalidFilter { get; set; } = false;
+    public string DefaultPrimaryKeyColumnName { get; set; } = "Id";
+    public EntityKeyType DefaultPrimaryKeyType { get; set; } = EntityKeyType.Int;
+    public Action<MvcOptions>? ControllerConfiguration { get; set; }
+}
+```
+
+Pass an `Action<EntityModelBinderOptions>` to `AddEntityModelBinder` to customise these values at startup.
+
+## Properties
+
+<ParamField path="DefaultPrimaryKeyColumnName" type="string" default="Id">
+  The property name to use as the primary key when no `[EntityKey]` attribute is present on the action parameter. The lookup is case-insensitive. If no matching property is found on the entity type, the binder falls back to `DefaultPrimaryKeyType`.
+</ParamField>
+
+<ParamField path="DefaultPrimaryKeyType" type="EntityKeyType" default="EntityKeyType.Int">
+  The `EntityKeyType` to use when the key property cannot be found by reflection. In practice this fallback is rarely reached — it only applies when `DefaultPrimaryKeyColumnName` does not match any property on the entity.
+</ParamField>
+
+<ParamField path="SuppressModelStateInvalidFilter" type="bool" default="false">
+  When `true`, sets `MvcOptions.SuppressImplicitRequiredAttributeForNonNullableReferenceTypes = true`. This prevents ASP.NET Core from generating implicit `[Required]` attributes for non-nullable reference type properties, which can cause false validation errors for properties not present in the incoming request.
+</ParamField>
+
+<ParamField path="EnableSwaggerSchemaIds" type="bool" default="false">
+  Reserved for future Swagger/OpenAPI integration. When `true`, schema ID generation for entity types will be customised. Has no effect in the current version.
+</ParamField>
+
+<ParamField path="ControllerConfiguration" type="Action<MvcOptions>?" default="null">
+  An optional delegate for additional MVC options configuration. This is invoked via `services.Configure<MvcOptions>(...)` during registration, giving you access to the full `MvcOptions` surface without calling `AddControllers` yourself.
+</ParamField>
+
+## Example
+
+```csharp Program.cs
+builder.Services.AddEntityModelBinder<AppDbContext>(options =>
+{
+    // Look for a "Slug" property by default instead of "Id"
+    options.DefaultPrimaryKeyColumnName = "Slug";
+    options.DefaultPrimaryKeyType = EntityKeyType.String;
+
+    // Suppress false required-field validation errors
+    options.SuppressModelStateInvalidFilter = true;
+
+    // Additional MVC options
+    options.ControllerConfiguration = mvc =>
+    {
+        mvc.ReturnHttpNotAcceptable = true;
+    };
+});
+```

@@ -1,0 +1,65 @@
+---
+title: 'EntityKeyAttribute'
+description: 'Attribute to override the key column used when binding an entity from a route parameter'
+---
+
+## Declaration
+
+```csharp
+[AttributeUsage(AttributeTargets.Parameter, AllowMultiple = false, Inherited = true)]
+public class EntityKeyAttribute : Attribute
+{
+    public string ColumnName { get; }
+
+    public EntityKeyAttribute(string columnName)
+    {
+        ColumnName = columnName ?? throw new ArgumentNullException(nameof(columnName));
+    }
+}
+```
+
+- **Target**: method parameters only (`AttributeTargets.Parameter`)
+- **Multiple**: one per parameter
+- **Inherited**: yes
+
+## Constructor
+
+<ParamField path="columnName" type="string" required>
+  The name of the entity property to use as the lookup key. Matched case-insensitively against the entity type's properties at bind time. Throws `ArgumentNullException` if null.
+</ParamField>
+
+## Property
+
+**`ColumnName`** (`string`) — The column name supplied to the constructor. Read-only.
+
+## Usage
+
+Apply `[EntityKey]` to an action parameter when the lookup column differs from the configured default:
+
+```csharp
+[HttpGet("{slug}")]
+public IActionResult GetBySlug([EntityKey("Slug")] Product product)
+{
+    if (product == null) return NotFound();
+    return Ok(product);
+}
+```
+
+In the example above, EntityModelBinder queries `DbSet<Product>` with `e => e.Slug == <route value>` rather than the default `e => e.Id == <route value>`.
+
+You can use `[EntityKey]` alongside the default key configuration without conflict — each parameter is resolved independently:
+
+```csharp
+[HttpGet("{categoryId}/products/{slug}")]
+public IActionResult GetProductInCategory(
+    Category category,                          // uses DefaultPrimaryKeyColumnName ("Id")
+    [EntityKey("Slug")] Product product)        // uses "Slug" column
+{
+    if (category == null || product == null) return NotFound();
+    return Ok(product);
+}
+```
+
+<Note>
+  The `columnName` is matched **case-insensitively** against the entity's properties using `StringComparison.OrdinalIgnoreCase`. `"slug"`, `"Slug"`, and `"SLUG"` all resolve to the same property.
+</Note>

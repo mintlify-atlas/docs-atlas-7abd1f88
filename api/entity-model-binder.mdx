@@ -1,0 +1,48 @@
+---
+title: 'EntityModelBinder<T>'
+description: 'The model binder that resolves a database entity from a route parameter'
+---
+
+## Class signature
+
+```csharp
+public class EntityModelBinder<T> : IModelBinder where T : class
+```
+
+`T` must be a reference type. In practice, `T` is always an entity class that implements `IEntity` — the constraint is enforced upstream by `EntityModelBinderProvider`.
+
+<Note>
+  You do not instantiate this class directly. It is created by `BinderTypeModelBinder` through the DI container when `EntityModelBinderProvider` selects it for a parameter.
+</Note>
+
+## Method
+
+### BindModelAsync
+
+```csharp
+public async Task BindModelAsync(ModelBindingContext bindingContext)
+```
+
+Called by the ASP.NET Core model binding infrastructure for each action parameter that this binder has been selected to handle.
+
+<ParamField path="bindingContext" type="ModelBindingContext" required>
+  Provides access to the HTTP context, value providers, model metadata, and model state. Throws `ArgumentNullException` if null.
+</ParamField>
+
+#### What it does
+
+1. Resolves `DbContext` (and thereby `DbSet<T>`) from the request's DI service provider.
+2. Calls `bindingContext.ValueProvider.GetValue(modelName)`, falling back to `"id"` if no value is found under the parameter name.
+3. Reads `EntityModelBinderOptions` from DI to obtain `DefaultPrimaryKeyColumnName` and `DefaultPrimaryKeyType`.
+4. Inspects the action parameter for an `[EntityKey]` attribute to determine the column name; falls back to the configured default.
+5. Infers the `EntityKeyType` from the property's CLR type (`Guid`/`Guid?` → `Guid`, `string` → `String`, anything else → `Int`).
+6. Parses the raw string into the correct key value. If parsing fails, a model error is added to `ModelState` and the method returns early.
+7. Builds a LINQ lambda expression (`e => e.ColumnName == keyValue`) and executes `FirstOrDefaultAsync` against the `DbSet<T>`.
+8. Sets `bindingContext.Result = ModelBindingResult.Success(entity)`. If no row matches, the result entity is `null`.
+9. Clears the model validation state for the parameter so that database-populated properties do not trigger false required-field validation errors.
+
+## Validation suppression
+
+<Note>
+  After a successful bind, `ModelState.ClearValidationState` is called for the bound parameter. This is intentional: the entity's properties come from the database, not the request body, so standard required-field validation is not meaningful for them.
+</Note>

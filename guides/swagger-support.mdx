@@ -1,0 +1,66 @@
+---
+title: Swagger / OpenAPI support
+description: Resolve schema ID conflicts when using EntityModelBinder with Swashbuckle or NSwag
+---
+
+When multiple models share the same short class name — for example, two `Product` classes in different namespaces — Swashbuckle generates conflicting schema IDs and throws an exception at startup. EntityModelBinder includes a built-in option to work around this.
+
+<Note>
+This fix is only needed if you encounter schema ID conflicts. It is safe to leave `EnableSwaggerSchemaIds` set to `false` (the default) if you have no naming conflicts.
+</Note>
+
+## Enable the fix
+
+Set `EnableSwaggerSchemaIds = true` inside your `AddEntityModelBinder` registration:
+
+```csharp Program.cs
+builder.Services.AddEntityModelBinder<AppDbContext>(options =>
+{
+    options.EnableSwaggerSchemaIds = true;
+});
+```
+
+## Configure Swashbuckle
+
+You must also tell Swashbuckle to use the full type name (including namespace) as the schema ID. Pass `type => type.ToString()` to `CustomSchemaIds`:
+
+```csharp Program.cs
+builder.Services.AddSwaggerGen(c =>
+{
+    c.CustomSchemaIds(type => type.ToString());
+});
+```
+
+## Complete Swagger setup
+
+Here is a full `Program.cs` showing both EntityModelBinder and Swashbuckle configured together:
+
+```csharp Program.cs
+using EntityModelBinder;
+
+var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddDbContext<AppDbContext>(options =>
+    options.UseSqlServer(builder.Configuration.GetConnectionString("Default")));
+
+builder.Services.AddEntityModelBinder<AppDbContext>(options =>
+{
+    options.EnableSwaggerSchemaIds = true;
+});
+
+builder.Services.AddSwaggerGen(c =>
+{
+    c.CustomSchemaIds(type => type.ToString());
+});
+
+var app = builder.Build();
+
+if (app.Environment.IsDevelopment())
+{
+    app.UseSwagger();
+    app.UseSwaggerUI();
+}
+
+app.MapControllers();
+app.Run();
+```

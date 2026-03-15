@@ -1,0 +1,106 @@
+---
+title: 'Architecture'
+description: 'How EntityModelBinder intercepts route parameters and resolves entities from the database'
+---
+
+EntityModelBinder plugs directly into the ASP.NET Core model binding pipeline, intercepting route values before any other binder has a chance to run. When the framework is asked to satisfy a controller action parameter whose type implements `IEntity`, EntityModelBinder takes over: it reads the raw string from the route, resolves the correct primary key column, queries the database through Entity Framework Core, and hands back the fully-loaded entity — all transparently.
+
+## The ASP.NET Core model binding pipeline
+
+ASP.NET Core resolves action parameters by iterating through a list of `IModelBinderProvider` implementations registered in `MvcOptions.ModelBinderProviders`. Each provider is asked in order whether it can handle a given parameter type. The first provider that returns a non-null binder wins.
+
+`AddEntityModelBinder` inserts `EntityModelBinderProvider` at **index 0**, so it is evaluated before the built-in providers:
+
+```csharp Program.cs
+builder.Services.AddEntityModelBinder<AppDbContext>();
+```
+
+This single call:
+- Inserts `EntityModelBinderProvider<TDatabaseContext>` at position 0 in `ModelBinderProviders`
+- Registers a scoped `DbContext` alias pointing to your concrete context
+- Registers `EntityModelBinderOptions` in the DI container
+
+## Request lifecycle
+
+<Steps>
+  <Step title="Request arrives">
+    A request hits a route such as `GET /products/42` or `GET /products/my-slug`. ASP.NET Core matches the route and begins resolving action parameters.
+  </Step>
+
+  <Step title="Provider check">
+    `EntityModelBinderProvider.GetBinder()` is called for each parameter. It checks whether the parameter type implements `IEntity` and is not abstract:
+
+    ```csharp
+    if (typeof(IEntity).IsAssignableFrom(modelType) && !modelType.IsAbstract)
+    {
+        var binderType = typeof(EntityModelBinder<>).MakeGenericType(modelType);
+        return new BinderTypeModelBinder(binderType);
+    }
+    return null;
+    ```
+
+    If the check fails, `null` is returned and ASP.NET Core moves to the next provider in the list.
+  </Step>
+
+  <Step title="Binder created">
+    When the check passes, a `BinderTypeModelBinder` wrapping `EntityModelBinder<T>` is returned. ASP.NET Core instantiates it through the DI container.
+  </Step>
+
+  <Step title="Route value extracted">
+    `EntityModelBinder<T>.BindModelAsync()` calls `bindingContext.ValueProvider.GetValue(modelName)`. If nothing is found under the parameter name, it falls back to looking up the key `"id"`.
+  </Step>
+
+  <Step title="Key column resolved">
+    The binder checks whether the action parameter carries an `[EntityKey("ColumnName")]` attribute. If present, that column name is used. Otherwise the binder falls back to `EntityModelBinderOptions.DefaultPrimaryKeyColumnName` (default: `"Id"`).
+  </Step>
+
+  <Step title="Key type determined">
+    The CLR type of the resolved property is inspected at runtime:
+
+    - `Guid` or `Guid?` → `EntityKeyType.Guid`
+    - `string` → `EntityKeyType.String`
+    - Anything else → `EntityKeyType.Int`
+
+    The raw string from the route is then parsed accordingly. If parsing fails, a model error is added and binding stops.
+  </Step>
+
+  <Step title="Database query">
+    A LINQ expression is built dynamically and executed via `FirstOrDefaultAsync`:
+
+    ```csharp
+    private static async Task<T?> FindEntityAsync(DbSet<T> dbSet, string columnName, object keyValue)
+    {
+        var parameter = Expression.Parameter(typeof(T), "e");
+        var property = Expression.Property(parameter, columnName);
+        var constant = Expression.Constant(keyValue, keyValue.GetType());
+        var equality = Expression.Equal(property, constant);
+        var lambda = Expression.Lambda<Func<T, bool>>(equality, parameter);
+        return await dbSet.FirstOrDefaultAsync(lambda);
+    }
+    ```
+
+    This is equivalent to `dbSet.FirstOrDefaultAsync(e => e.ColumnName == keyValue)`, but constructed at runtime so it works for any column name or key type without reflection overhead at the EF Core level.
+  </Step>
+
+  <Step title="Result returned">
+    If the entity is found it is set as the binding result. If no matching row exists, `ModelBindingResult.Success(null)` is returned — the parameter receives `null` and the action is still invoked.
+  </Step>
+
+  <Step title="Validation state cleared">
+    After a successful bind, the model validation state for the parameter is cleared:
+
+    ```csharp
+    bindingContext.ModelState.ClearValidationState(bindingContext.ModelName);
+    ```
+
+    This prevents non-nullable reference type properties on the entity from triggering "field is required" validation errors that have nothing to do with the incoming request.
+  </Step>
+</Steps>
+
+## Validation suppression
+
+<Note>
+  EntityModelBinder clears the model validation state immediately after binding succeeds. This is intentional: the entity was loaded from the database and its property values are already persisted. Running standard required-field validation against them would produce false positives for properties that were never part of the incoming request.
+</Note>
+
+If you also want to suppress ASP.NET Core's implicit required-attribute behaviour for non-nullable reference types globally, set `SuppressModelStateInvalidFilter = true` in `EntityModelBinderOptions`. This sets `MvcOptions.SuppressImplicitRequiredAttributeForNonNullableReferenceTypes = true` on your behalf.

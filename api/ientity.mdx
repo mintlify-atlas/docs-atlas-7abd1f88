@@ -1,0 +1,64 @@
+---
+title: 'IEntity'
+description: 'Marker interface that marks a class as eligible for automatic route model binding'
+---
+
+## Definition
+
+```csharp
+namespace EntityModelBinder
+{
+    public interface IEntity { }
+}
+```
+
+`IEntity` is a **marker interface** — it declares no methods, properties, or events. Its sole purpose is to identify entity classes that should be resolved from the database by `EntityModelBinder<T>` when they appear as action parameter types.
+
+## How it is used
+
+During model binding, `EntityModelBinderProvider.GetBinder()` runs the following check against every parameter type:
+
+```csharp
+if (typeof(IEntity).IsAssignableFrom(modelType) && !modelType.IsAbstract)
+{
+    var binderType = typeof(EntityModelBinder<>).MakeGenericType(modelType);
+    return new BinderTypeModelBinder(binderType);
+}
+```
+
+Two conditions must both be true:
+
+1. The parameter type implements `IEntity` (directly or through inheritance).
+2. The parameter type is **not abstract**.
+
+If either condition fails, the provider returns `null` and ASP.NET Core falls through to the next registered binder.
+
+## Example
+
+Implement `IEntity` on any class you want to bind automatically from a route:
+
+```csharp
+using EntityModelBinder;
+
+public class Product : IEntity
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public decimal Price { get; set; }
+}
+```
+
+Then use it directly as an action parameter:
+
+```csharp
+[HttpGet("{id}")]
+public IActionResult Get(Product product)
+{
+    if (product == null) return NotFound();
+    return Ok(product);
+}
+```
+
+<Note>
+  Abstract classes are excluded even if they implement `IEntity`. Only concrete, instantiable types are eligible for automatic binding.
+</Note>

@@ -1,0 +1,59 @@
+---
+title: 'EntityModelBinderProvider<TDatabaseContext>'
+description: 'The IModelBinderProvider that activates EntityModelBinder for IEntity types'
+---
+
+## Class signature
+
+```csharp
+public class EntityModelBinderProvider<TDatabaseContext> : IModelBinderProvider
+    where TDatabaseContext : class
+```
+
+This provider is the entry point for the model binding pipeline. It decides whether a given parameter should be handled by `EntityModelBinder<T>` and, if so, returns the appropriate binder instance.
+
+## Registration
+
+`EntityModelBinderProvider` is registered automatically by `AddEntityModelBinder`:
+
+```csharp
+services.AddControllers(options =>
+{
+    options.ModelBinderProviders.Insert(0, new EntityModelBinderProvider<TDatabaseContext>());
+});
+```
+
+Inserting at index 0 ensures this provider is consulted **before** all built-in ASP.NET Core providers, so `IEntity` parameters are captured immediately without conflicting with the default complex-object or simple-type binders.
+
+## Method
+
+### GetBinder
+
+```csharp
+public IModelBinder? GetBinder(ModelBinderProviderContext context)
+```
+
+Called once per unique parameter type during the first request to a given route. ASP.NET Core caches the result, so this method is not called on every request.
+
+<ParamField path="context" type="ModelBinderProviderContext" required>
+  Provides access to the parameter's model metadata, including its CLR type. Throws `ArgumentNullException` if null.
+</ParamField>
+
+#### Behaviour
+
+```csharp
+var modelType = context.Metadata.ModelType;
+if (typeof(IEntity).IsAssignableFrom(modelType) && !modelType.IsAbstract)
+{
+    var binderType = typeof(EntityModelBinder<>).MakeGenericType(modelType);
+    return new BinderTypeModelBinder(binderType);
+}
+return null;
+```
+
+- **Returns** a `BinderTypeModelBinder` wrapping `EntityModelBinder<T>` when the parameter type implements `IEntity` and is not abstract.
+- **Returns** `null` for all other parameter types, allowing the next provider in the list to handle them.
+
+<Note>
+  Abstract types are excluded even if they implement `IEntity`. Only concrete, instantiable classes are eligible.
+</Note>

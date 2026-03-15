@@ -1,0 +1,111 @@
+---
+title: Basic usage
+description: How to use EntityModelBinder for standard CRUD controllers
+---
+
+Any model that implements `IEntity` is automatically resolved from the route — EntityModelBinder queries your `DbContext` using the route segment value and injects the entity directly into your controller action.
+
+## Define your model
+
+Mark the model with `IEntity`. No members to implement; it is a marker interface that tells EntityModelBinder which types are eligible for automatic resolution.
+
+```csharp Product.cs
+using EntityModelBinder;
+
+public class Product : IEntity
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public string Slug { get; set; } = string.Empty;
+    public string Description { get; set; } = string.Empty;
+}
+```
+
+## Full CRUD controller example
+
+```csharp ProductsController.cs
+[ApiController]
+[Route("products")]
+public class ProductsController : ControllerBase
+{
+    private readonly AppDbContext _db;
+
+    public ProductsController(AppDbContext db)
+    {
+        _db = db;
+    }
+
+    // GET /products/{product}
+    [HttpGet("{product}")]
+    public IActionResult Show([FromRoute] Product product)
+    {
+        if (product == null) return NotFound();
+        return Ok(product);
+    }
+
+    // POST /products
+    [HttpPost]
+    public async Task<IActionResult> Create([FromBody] CreateProductRequest request)
+    {
+        var product = new Product
+        {
+            Name = request.Name,
+            Slug = request.Slug,
+            Description = request.Description,
+        };
+        _db.Products.Add(product);
+        await _db.SaveChangesAsync();
+        return CreatedAtAction(nameof(Show), new { product = product.Id }, product);
+    }
+
+    // PATCH /products/{product}
+    [HttpPatch("{product}")]
+    public async Task<IActionResult> Update(
+        [FromRoute] Product product,
+        [FromBody] UpdateProductRequest request)
+    {
+        if (product == null) return NotFound();
+        product.Name = request.Name;
+        product.Description = request.Description;
+        await _db.SaveChangesAsync();
+        return Ok(product);
+    }
+
+    // DELETE /products/{product}
+    [HttpDelete("{product}")]
+    public async Task<IActionResult> Destroy([FromRoute] Product product)
+    {
+        if (product == null) return NotFound();
+        _db.Products.Remove(product);
+        await _db.SaveChangesAsync();
+        return NoContent();
+    }
+}
+```
+
+<Note>
+When no record matches the route value, the bound parameter is `null` — not an automatic 404. You must check `product == null` yourself and return the appropriate response.
+</Note>
+
+## Null-check patterns
+
+Both styles below are valid. Use whichever fits your team's conventions.
+
+**Full block body** — useful when you have additional logic after the null check:
+
+```csharp Full block body
+[HttpGet("{product}")]
+public IActionResult Show([FromRoute] Product product)
+{
+    if (product == null) return NotFound();
+    return Ok(product);
+}
+```
+
+**Expression-body shorthand** — concise for simple read actions:
+
+```csharp Expression-body shorthand
+[HttpGet("{product}")]
+public IActionResult Show([FromRoute] Product product)
+    => product == null ? NotFound() : Ok(product);
+```

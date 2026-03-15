@@ -1,0 +1,117 @@
+---
+title: Configuration
+description: Configure EntityModelBinder options including default key column, key type, and controller options
+---
+
+Pass an options callback to `AddEntityModelBinder<TDbContext>()` to customise behaviour across your entire application.
+
+```csharp Program.cs
+builder.Services.AddEntityModelBinder<AppDbContext>(options =>
+{
+    options.DefaultPrimaryKeyColumnName = "Id";
+    options.DefaultPrimaryKeyType = EntityKeyType.Int;
+    options.EnableSwaggerSchemaIds = false;
+    options.SuppressModelStateInvalidFilter = false;
+    options.ControllerConfiguration = mvc =>
+    {
+        // advanced MvcOptions customisation
+    };
+});
+```
+
+## Available options
+
+### `DefaultPrimaryKeyColumnName`
+
+**Type:** `string` — **Default:** `"Id"`
+
+The column name used when no `[EntityKey]` attribute is present on the parameter. Change this if your entities use a different naming convention for their primary key.
+
+```csharp
+options.DefaultPrimaryKeyColumnName = "Id";
+```
+
+---
+
+### `DefaultPrimaryKeyType`
+
+**Type:** `EntityKeyType` — **Default:** `EntityKeyType.Int`
+
+The key type used when no `[EntityKey]` attribute is present. Supported values:
+
+| Value | CLR type resolved |
+|---|---|
+| `EntityKeyType.Int` | `int` |
+| `EntityKeyType.Guid` | `Guid` |
+| `EntityKeyType.String` | `string` |
+
+```csharp
+options.DefaultPrimaryKeyType = EntityKeyType.Int;
+```
+
+---
+
+### `EnableSwaggerSchemaIds`
+
+**Type:** `bool` — **Default:** `false`
+
+When set to `true`, enables a fix for schema ID conflicts in Swagger/OpenAPI generation. Enable this if Swashbuckle throws errors about duplicate schema IDs. See [Swagger / OpenAPI support](/guides/swagger-support) for the full setup.
+
+```csharp
+options.EnableSwaggerSchemaIds = true;
+```
+
+---
+
+### `SuppressModelStateInvalidFilter`
+
+**Type:** `bool` — **Default:** `false`
+
+When set to `true`, suppresses the automatic HTTP 400 response that ASP.NET Core sends when `ModelState` is invalid. Use this if you want to handle model state errors yourself inside your controller actions.
+
+```csharp
+options.SuppressModelStateInvalidFilter = true;
+```
+
+---
+
+### `ControllerConfiguration`
+
+**Type:** `Action<MvcOptions>?` — **Default:** `null`
+
+Provides direct access to the underlying `MvcOptions` for advanced customisation — for example, adding custom model binders, filters, or formatters alongside EntityModelBinder.
+
+```csharp
+options.ControllerConfiguration = mvc =>
+{
+    mvc.Filters.Add<MyCustomFilter>();
+};
+```
+
+<Warning>
+`ControllerConfiguration` gives you full access to `MvcOptions`. Misconfiguring it — for example, replacing the model binder provider list — can interfere with other middleware and break EntityModelBinder itself. Only use this option when you have a specific need that cannot be met through the other options.
+</Warning>
+
+## Complete Program.cs example
+
+```csharp Program.cs
+using EntityModelBinder;
+
+var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddDbContext<AppDbContext>(options =>
+    options.UseSqlServer(builder.Configuration.GetConnectionString("Default")));
+
+builder.Services.AddEntityModelBinder<AppDbContext>(options =>
+{
+    options.DefaultPrimaryKeyColumnName = "Id";
+    options.DefaultPrimaryKeyType = EntityKeyType.Int;
+    options.EnableSwaggerSchemaIds = true;
+    options.SuppressModelStateInvalidFilter = false;
+});
+
+var app = builder.Build();
+
+app.MapControllers();
+app.Run();
+```

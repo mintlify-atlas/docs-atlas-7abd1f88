@@ -1,0 +1,96 @@
+---
+title: Custom key columns
+description: "Bind entities by slug, GUID, or any other property using the [EntityKey] attribute"
+---
+
+By default, EntityModelBinder queries the database using the `Id` column. You can override this on a per-parameter basis with the `[EntityKey]` attribute to bind by any property — slug, external ID, or anything else.
+
+## Bind by slug
+
+Add a `Slug` property to your model and annotate the controller parameter with `[EntityKey("Slug")]`:
+
+```csharp Product.cs
+using EntityModelBinder;
+
+public class Product : IEntity
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public string Slug { get; set; } = string.Empty;
+}
+```
+
+```csharp ProductsController.cs
+[ApiController]
+[Route("products")]
+public class ProductsController : ControllerBase
+{
+    [HttpGet("{product}")]
+    public IActionResult Show(
+        [EntityKey("Slug"), FromRoute] Product product)
+    {
+        if (product == null) return NotFound();
+        return Ok(product);
+    }
+}
+```
+
+With this setup, a request to `GET /products/my-product-slug` queries the database with `WHERE Slug = 'my-product-slug'`.
+
+## Bind by GUID
+
+The same approach works for `Guid` properties. EntityModelBinder infers the key type automatically from the property's CLR type — you do not need to specify `EntityKeyType` manually when using `[EntityKey]`.
+
+```csharp Order.cs
+using EntityModelBinder;
+
+public class Order : IEntity
+{
+    public int Id { get; set; }
+    public Guid ExternalId { get; set; }
+    public string Status { get; set; } = string.Empty;
+}
+```
+
+```csharp OrdersController.cs
+[ApiController]
+[Route("orders")]
+public class OrdersController : ControllerBase
+{
+    [HttpGet("{order}")]
+    public IActionResult Show(
+        [EntityKey("ExternalId"), FromRoute] Order order)
+    {
+        if (order == null) return NotFound();
+        return Ok(order);
+    }
+}
+```
+
+A request to `GET /orders/3fa85f64-5717-4562-b3fc-2c963f66afa6` queries the database with `WHERE ExternalId = '3fa85f64-...'`.
+
+## Supported key types
+
+| CLR type | EntityKeyType inferred |
+|---|---|
+| `int`, `long`, and other integer types | `Int` |
+| `Guid`, `Guid?` | `Guid` |
+| `string` | `String` |
+
+<Note>
+When you use `[EntityKey]`, the `EntityKeyType` is inferred automatically from the property's CLR type. You only need to configure `EntityKeyType` explicitly when setting global defaults via `EntityModelBinderOptions`.
+</Note>
+
+## Global defaults
+
+If every entity in your project uses the same non-default key column or type, configure the defaults once during registration instead of annotating every parameter:
+
+```csharp Program.cs
+builder.Services.AddEntityModelBinder<AppDbContext>(options =>
+{
+    options.DefaultPrimaryKeyColumnName = "Slug";
+    options.DefaultPrimaryKeyType = EntityKeyType.String;
+});
+```
+
+`[EntityKey]` on a specific parameter always takes precedence over these global defaults.

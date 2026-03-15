@@ -1,0 +1,91 @@
+---
+title: 'Entity key types'
+description: 'How EntityModelBinder determines and converts the primary key type'
+---
+
+Every entity stored in a relational database has a primary key. EntityModelBinder needs to know the type of that key so it can parse the raw route string into the correct CLR value before querying EF Core. This is handled by the `EntityKeyType` enum and two internal helpers: `DetermineKeyType` and `TryConvertKeyValue`.
+
+## The EntityKeyType enum
+
+```csharp
+public enum EntityKeyType { Int, Guid, String }
+```
+
+Three values cover the vast majority of primary key strategies used in .NET applications.
+
+## How the key type is determined
+
+The binder resolves the key type through a three-level precedence chain:
+
+1. **`[EntityKey]` attribute** — if the action parameter carries `[EntityKey("ColumnName")]`, the binder reflects on that property's CLR type and infers the `EntityKeyType` automatically.
+2. **`DefaultPrimaryKeyColumnName`** — if no attribute is present, the binder looks for a property matching `EntityModelBinderOptions.DefaultPrimaryKeyColumnName` (default: `"Id"`) and infers the type from that property.
+3. **Fallback** — if the property cannot be found at all, `EntityKeyType.Int` is used.
+
+The type inference logic (`DetermineKeyType`) is straightforward:
+
+```csharp
+private static EntityKeyType DetermineKeyType(Type propertyType)
+{
+    if (propertyType == typeof(Guid) || propertyType == typeof(Guid?)) return EntityKeyType.Guid;
+    if (propertyType == typeof(string)) return EntityKeyType.String;
+    return EntityKeyType.Int;
+}
+```
+
+<Note>
+  When `[EntityKey]` is used, the key type is inferred automatically from the property's CLR type. You do not need to configure `DefaultPrimaryKeyType` for those parameters.
+</Note>
+
+## How route values are converted
+
+Once the key type is known, `TryConvertKeyValue` attempts to parse the raw route string:
+
+```csharp
+private static bool TryConvertKeyValue(
+    string value,
+    EntityKeyType keyType,
+    out object keyValue,
+    out string errorMessage)
+{
+    keyValue = null!;
+    errorMessage = string.Empty;
+    switch (keyType)
+    {
+        case EntityKeyType.Int:
+            if (!int.TryParse(value, out var intId))
+            { errorMessage = "Id must be an integer."; return false; }
+            keyValue = intId; return true;
+        case EntityKeyType.Guid:
+            if (!Guid.TryParse(value, out var guidId))
+            { errorMessage = "Id must be a valid GUID."; return false; }
+            keyValue = guidId; return true;
+        case EntityKeyType.String:
+            keyValue = value; return true;
+        default:
+            errorMessage = "Unsupported key type."; return false;
+    }
+}
+```
+
+If parsing fails, the error message is added to `ModelState` under the parameter's model name and binding returns without setting a result. The controller action is not invoked.
+
+## Supported formats
+
+| EntityKeyType | Route segment format | Example route value |
+|---|---|---|
+| `Int` | Integer string | `42`, `100` |
+| `Guid` | UUID string | `3fa85f64-5717-4562-b3fc-2c963f66afa6` |
+| `String` | Any string | `my-product-slug` |
+
+<Tip>
+  `EntityKeyType.String` never fails parsing — the raw string is passed directly as the key value. Use it for slug-based lookups or any non-numeric, non-UUID identifier.
+</Tip>
+
+## Graceful failure
+
+When the route value cannot be parsed to the expected type:
+
+- `TryConvertKeyValue` returns `false`
+- The corresponding error message is added to `ModelState` via `ModelState.TryAddModelError`
+- `BindModelAsync` returns early without setting `bindingContext.Result`
+- ASP.NET Core treats the binding as failed and returns a `400 Bad Request` if the model state is invalid

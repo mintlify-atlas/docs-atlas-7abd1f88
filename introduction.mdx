@@ -1,0 +1,89 @@
+---
+title: Introduction
+description: A Laravel-inspired route model binder for ASP.NET Core that eliminates repetitive entity lookup code.
+---
+
+# EntityModelBinder
+
+EntityModelBinder is a NuGet package for ASP.NET Core that automatically resolves database entities from route parameters — exactly like [Laravel's route model binding](https://laravel.com/docs/routing#route-model-binding). Instead of writing the same `FindAsync` + null check boilerplate in every controller action, you declare the entity as a parameter and it just works.
+
+<CardGroup cols={2}>
+  <Card title="Installation" icon="download" href="/installation">
+    Add EntityModelBinder to your project in seconds
+  </Card>
+  <Card title="Quickstart" icon="rocket" href="/quickstart">
+    Go from zero to working entity binding in 3 steps
+  </Card>
+  <Card title="Custom Keys" icon="key" href="/guides/custom-keys">
+    Bind by slug, GUID, or any column with `[EntityKey]`
+  </Card>
+  <Card title="API Reference" icon="code" href="/api/ientity">
+    Full reference for every class, interface, and option
+  </Card>
+</CardGroup>
+
+## Why EntityModelBinder?
+
+In RESTful APIs built on ASP.NET Core, you frequently fetch entities from the database based on a route segment like `{id}` or `{slug}`. The standard approach requires writing the same lookup code over and over:
+
+```csharp Before — without EntityModelBinder
+[HttpGet("{surveyId:int}")]
+public async Task<IActionResult> Show([FromRoute] int surveyId)
+{
+    var survey = await _dbContext.Survey.FindAsync(surveyId);
+    if (survey == null) return NotFound();
+    return Ok(survey);
+}
+
+[HttpPatch("{surveyId:int}")]
+public async Task<IActionResult> Update([FromRoute] int surveyId, [FromBody] SurveyRequest request)
+{
+    var survey = await _dbContext.Survey.FindAsync(surveyId);
+    if (survey == null) return NotFound();
+    survey.Name = request.name;
+    survey.Json = request.jsonData;
+    survey.UpdatedAt = DateTime.UtcNow;
+    await _dbContext.SaveChangesAsync();
+    return Ok(new { id = survey.Id });
+}
+```
+
+With EntityModelBinder, the entity is resolved automatically from the route:
+
+```csharp After — with EntityModelBinder
+[HttpGet("{survey}")]
+public IActionResult Show([FromRoute] Survey survey)
+    => survey == null ? NotFound() : Ok(survey);
+
+[HttpPatch("{survey}")]
+public async Task<IActionResult> Update([FromRoute] Survey survey, [FromBody] SurveyRequest request)
+{
+    if (survey == null) return NotFound();
+    survey.Name = request.name;
+    survey.Json = request.jsonData;
+    survey.UpdatedAt = DateTime.UtcNow;
+    await _dbContext.SaveChangesAsync();
+    return Ok(survey);
+}
+```
+
+## Key features
+
+- **Zero boilerplate** — no `FindAsync`, no null checks inside business logic
+- **Works with any EF Core DbContext** — PostgreSQL, SQL Server, SQLite, and more
+- **Flexible key types** — bind by `int`, `Guid`, or `string` (slugs)
+- **Custom key columns** — use `[EntityKey("Slug")]` to bind by any property
+- **Configurable defaults** — set the default key column and type globally
+- **Swagger compatible** — built-in option to fix schema ID conflicts
+- **Multi-target** — supports .NET 8, 9, and 10
+
+## Requirements
+
+| Dependency | Minimum version |
+|---|---|
+| .NET / ASP.NET Core | 8.0 |
+| Entity Framework Core | 8.0 |
+
+## License
+
+EntityModelBinder is released under the [MIT License](https://github.com/iRezHero/route-entity-model-binder/blob/main/LICENSE).

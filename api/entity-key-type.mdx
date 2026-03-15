@@ -1,0 +1,55 @@
+---
+title: 'EntityKeyType'
+description: 'Enum that specifies the type of a primary key used for entity binding'
+---
+
+## Declaration
+
+```csharp
+public enum EntityKeyType { Int, Guid, String }
+```
+
+## Members
+
+| Member | Description | Parse method | Error on failure |
+|--------|-------------|--------------|------------------|
+| `Int` | Default. The route value is parsed as a 32-bit integer. | `int.TryParse` | `"Id must be an integer."` |
+| `Guid` | The route value is parsed as a UUID. | `Guid.TryParse` | `"Id must be a valid GUID."` |
+| `String` | The raw route string is used as-is. No parsing is performed. | — | Never fails |
+
+## How it is used
+
+`EntityKeyType` is referenced in two places:
+
+### In EntityModelBinderOptions
+
+Set `DefaultPrimaryKeyType` to control the fallback key type used when the key property cannot be found by reflection:
+
+```csharp
+builder.Services.AddEntityModelBinder<AppDbContext>(options =>
+{
+    options.DefaultPrimaryKeyColumnName = "Slug";
+    options.DefaultPrimaryKeyType = EntityKeyType.String;
+});
+```
+
+### Inferred automatically from the CLR type
+
+When the key property is found on the entity — either via `[EntityKey]` or `DefaultPrimaryKeyColumnName` — the `EntityKeyType` is inferred from the property's CLR type and does not need to be set manually:
+
+```csharp
+private static EntityKeyType DetermineKeyType(Type propertyType)
+{
+    if (propertyType == typeof(Guid) || propertyType == typeof(Guid?)) return EntityKeyType.Guid;
+    if (propertyType == typeof(string)) return EntityKeyType.String;
+    return EntityKeyType.Int;
+}
+```
+
+<Note>
+  When `[EntityKey]` is used or when `DefaultPrimaryKeyColumnName` matches a property on the entity type, the key type is inferred automatically from the property's CLR type. You only need to set `DefaultPrimaryKeyType` as a fallback for cases where the property cannot be found by reflection.
+</Note>
+
+## Parse failures
+
+If the route value cannot be parsed to the expected type, `TryConvertKeyValue` adds a model error to `ModelState` and binding fails gracefully. The controller action is not invoked and ASP.NET Core returns a `400 Bad Request`.
