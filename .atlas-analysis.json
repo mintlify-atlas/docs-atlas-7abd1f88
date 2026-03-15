@@ -1,0 +1,74 @@
+{
+  "projectType": "sdk-library",
+  "projectName": "EntityModelBinder",
+  "projectDescription": "A Laravel-inspired route model binder for ASP.NET Core that automatically resolves database entities from route parameters using Entity Framework Core.",
+  "theme": "mint",
+  "primaryColor": "#94cb04",
+  "lightColor": "#545454",
+  "darkColor": null,
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": ["introduction", "installation", "quickstart"]
+          },
+          {
+            "group": "Guides",
+            "pages": [
+              "guides/basic-usage",
+              "guides/custom-keys",
+              "guides/configuration",
+              "guides/swagger-support"
+            ]
+          },
+          {
+            "group": "How It Works",
+            "pages": ["internals/architecture", "internals/entity-key-types"]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Core API",
+            "pages": [
+              "api/ientity",
+              "api/entity-model-binder",
+              "api/entity-model-binder-provider",
+              "api/entity-model-binder-extensions",
+              "api/entity-model-binder-options",
+              "api/entity-key-attribute",
+              "api/entity-key-type"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Automatic entity resolution from route parameters (like Laravel route model binding)",
+    "Zero-boilerplate controller actions — no manual database lookups",
+    "Custom column key binding via [EntityKey] attribute",
+    "Supports int, Guid, and string (slug) primary key types",
+    "Configurable default primary key column name and type",
+    "Swagger/OpenAPI schema ID support",
+    "Compatible with .NET 8, 9, and 10 / Entity Framework Core 8+"
+  ],
+  "publicApiSurface": [
+    "IEntity interface",
+    "EntityModelBinder<T> class",
+    "EntityModelBinderProvider<TDatabaseContext> class",
+    "EntityModelBinderExtensions.AddEntityModelBinder<TDatabaseContext>()",
+    "EntityModelBinderOptions.EnableSwaggerSchemaIds",
+    "EntityModelBinderOptions.SuppressModelStateInvalidFilter",
+    "EntityModelBinderOptions.DefaultPrimaryKeyColumnName",
+    "EntityModelBinderOptions.DefaultPrimaryKeyType",
+    "EntityModelBinderOptions.ControllerConfiguration",
+    "EntityKeyAttribute(string columnName)",
+    "EntityKeyType enum (Int, Guid, String)"
+  ]
+}
